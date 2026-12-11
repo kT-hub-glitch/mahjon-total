@@ -1,5 +1,5 @@
 -- 2026年12月大会の参加者へ切り替えます。
--- 過去の対局データは削除せず、event_started_at より前を現大会の集計対象外にします。
+-- 前回大会の卓組、スコア、対局履歴、参加者は完全に削除します。
 
 begin;
 
@@ -61,6 +61,18 @@ values
   ('takeru', 43, true, false, null),
   ('にゆい', 44, false, false, null);
 
+delete from public.schedule_assignments
+where round_number between 1 and 20;
+
+delete from public.scores
+where match_id is not null;
+
+delete from public.matches
+where id is not null;
+
+delete from public.participants
+where id is not null;
+
 insert into public.participants (
   name,
   can_score,
@@ -86,46 +98,13 @@ select
   null,
   null,
   roster.sort_order
-from event_roster roster
-where not exists (
-  select 1 from public.participants participant where participant.name = roster.name
-);
-
-update public.participants participant
-set active = true,
-    can_score = roster.can_score,
-    is_guest = roster.is_guest,
-    fixed_table = roster.fixed_table,
-    guest_table_preference = null,
-    avoid_player_id = null,
-    avoid_player_id_2 = null,
-    avoid_player_id_3 = null,
-    team_code = null,
-    sort_order = roster.sort_order
-from event_roster roster
-where participant.name = roster.name;
-
-update public.participants participant
-set active = false,
-    is_guest = false,
-    fixed_table = null,
-    guest_table_preference = null,
-    avoid_player_id = null,
-    avoid_player_id_2 = null,
-    avoid_player_id_3 = null,
-    team_code = null
-where not exists (
-  select 1 from event_roster roster where roster.name = participant.name
-);
+from event_roster roster;
 
 update public.tournament_settings
 set team_enabled = false,
     event_started_at = now(),
     updated_at = now()
 where id = 1;
-
-delete from public.schedule_assignments
-where round_number between 1 and 20;
 
 commit;
 

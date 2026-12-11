@@ -39,7 +39,7 @@ GitHub PagesとSupabaseで動く、麻雀大会向けの簡易集計ツールで
 
 初回のみ、Supabase DashboardのSQL Editorで `supabase_admin_setup.sql` を実行してください。Authenticationには、メールアドレス `admin@mahjong.local` の管理ユーザーを登録しておきます。管理画面にはメールアドレス入力欄は表示されません。
 
-2026年12月大会の参加者へ切り替える場合は、続けて `supabase_event_roster_2026_12.sql` を実行してください。過去の対局データは削除せず新大会の集計対象から外し、旧大会の卓組だけをリセットします。
+2026年12月大会の参加者へ切り替える場合は、続けて `supabase_event_roster_2026_12.sql` を実行してください。前回大会の卓組、スコア、対局履歴、参加者を削除し、新しい44人を登録します。
 
 ## GitHub Pagesで公開する場合
 
