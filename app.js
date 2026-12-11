@@ -86,9 +86,11 @@ const els = {
   viewTabs: document.querySelector(".view-tabs"),
   inputTab: document.querySelector("#inputTab"),
   scheduleTab: document.querySelector("#scheduleTab"),
+  teamTab: document.querySelector("#teamTab"),
   rankingTab: document.querySelector("#rankingTab"),
   inputPage: document.querySelector("#inputPage"),
   schedulePage: document.querySelector("#schedulePage"),
+  teamPage: document.querySelector("#teamPage"),
   rankingPage: document.querySelector("#rankingPage"),
   scoreEntryPanel: document.querySelector("#scoreEntryPanel"),
   playerList: document.querySelector("#playerList"),
@@ -98,6 +100,8 @@ const els = {
   schedulePlayerSelect: document.querySelector("#schedulePlayerSelect"),
   playerScheduleSummary: document.querySelector("#playerScheduleSummary"),
   scheduleList: document.querySelector("#scheduleList"),
+  teamRoster: document.querySelector("#teamRoster"),
+  teamRosterCount: document.querySelector("#teamRosterCount"),
   matchForm: document.querySelector("#matchForm"),
   tableName: document.querySelector("#tableName"),
   roundNumber: document.querySelector("#roundNumber"),
@@ -190,6 +194,7 @@ async function loadRemoteState({ keepForm = false } = {}) {
         name: player.name,
         sortOrder: Number(player.sort_order ?? FIXED_PLAYER_NAMES.indexOf(player.name)),
         teamCode: player.team_code || "",
+        isGuest: Boolean(player.is_guest),
       }))
       .sort((a, b) => {
         const aIndex = a.sortOrder < 0 ? Number.MAX_SAFE_INTEGER : a.sortOrder;
@@ -678,6 +683,48 @@ function renderTeamStandings(rows) {
   });
 }
 
+function renderTeamRoster() {
+  const enabled = Boolean(state.teamSettings?.enabled);
+  els.teamTab.hidden = !enabled;
+  els.viewTabs.classList.toggle("team-hidden", !enabled);
+  els.teamRoster.innerHTML = "";
+  els.teamRosterCount.textContent = `${state.players.length}人`;
+  if (!enabled) {
+    if (activeView === "team") activeView = "input";
+    return;
+  }
+
+  [
+    { code: "A", name: state.teamSettings.teamAName },
+    { code: "B", name: state.teamSettings.teamBName },
+  ].forEach((team) => {
+    const members = state.players.filter((player) => player.teamCode === team.code);
+    const card = document.createElement("article");
+    card.className = `team-roster-card ${teamClass(team.code)}`;
+    card.innerHTML = `
+      <div class="team-roster-card-header">
+        <h3>${escapeHtml(team.name)}</h3>
+        <span>${members.length}人</span>
+      </div>
+      <div class="team-member-list">
+        ${members.length
+          ? members
+              .map(
+                (member) => `
+                  <div class="team-member">
+                    <span>${escapeHtml(member.name)}</span>
+                    ${member.isGuest ? '<strong class="guest-badge">ゲスト</strong>' : ""}
+                  </div>
+                `,
+              )
+              .join("")
+          : '<p class="empty-state">所属選手はいません。</p>'}
+      </div>
+    `;
+    els.teamRoster.append(card);
+  });
+}
+
 function openPlayerDetail(row, standingRank, average, averageRank, rawAverage) {
   els.detailPlayerName.textContent = `${standingRank}位 ${row.name}`;
   els.detailStats.innerHTML = `
@@ -775,6 +822,7 @@ function renderAll({ keepForm = false } = {}) {
   }
   renderPlayers();
   renderSchedule();
+  renderTeamRoster();
   if (!keepForm) {
     renderSeats();
   }
@@ -926,15 +974,19 @@ function setView(view) {
   activeView = view;
   const isInput = view === "input";
   const isSchedule = view === "schedule";
+  const isTeam = view === "team";
   const isRanking = view === "ranking";
   els.inputPage.classList.toggle("active", isInput);
   els.schedulePage.classList.toggle("active", isSchedule);
+  els.teamPage.classList.toggle("active", isTeam);
   els.rankingPage.classList.toggle("active", isRanking);
   els.inputTab.classList.toggle("active", isInput);
   els.scheduleTab.classList.toggle("active", isSchedule);
+  els.teamTab.classList.toggle("active", isTeam);
   els.rankingTab.classList.toggle("active", isRanking);
   els.inputTab.setAttribute("aria-selected", String(isInput));
   els.scheduleTab.setAttribute("aria-selected", String(isSchedule));
+  els.teamTab.setAttribute("aria-selected", String(isTeam));
   els.rankingTab.setAttribute("aria-selected", String(isRanking));
 }
 
@@ -956,6 +1008,7 @@ els.matchForm.addEventListener("submit", async (event) => {
 
 els.inputTab.addEventListener("click", () => setView("input"));
 els.scheduleTab.addEventListener("click", () => setView("schedule"));
+els.teamTab.addEventListener("click", () => setView("team"));
 els.rankingTab.addEventListener("click", () => setView("ranking"));
 els.schedulePlayerSelect.addEventListener("change", () => {
   selectedSchedulePlayer = els.schedulePlayerSelect.value;

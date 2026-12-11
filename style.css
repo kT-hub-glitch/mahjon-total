@@ -126,6 +126,7 @@ h2 {
 .standings-panel,
 .history-panel,
 .schedule-panel,
+.team-roster-panel,
 .team-standings-panel {
   grid-column: 1 / -1;
 }
@@ -199,7 +200,7 @@ h2 {
 
 .view-tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 0.5rem;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -208,7 +209,12 @@ h2 {
   box-shadow: var(--shadow);
 }
 
-.view-tabs.ranking-hidden {
+.view-tabs.ranking-hidden,
+.view-tabs.team-hidden {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.view-tabs.ranking-hidden.team-hidden {
   grid-template-columns: repeat(2, 1fr);
 }
 
@@ -221,6 +227,89 @@ h2 {
 .tab-button.active {
   background: var(--accent);
   color: #fff;
+}
+
+.team-roster {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.team-roster-card {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-top: 5px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.team-roster-card.team-a {
+  border-top-color: var(--team-a);
+  background: var(--team-a-bg);
+}
+
+.team-roster-card.team-b {
+  border-top-color: var(--team-b);
+  background: var(--team-b-bg);
+}
+
+.team-roster-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-bottom: 1px solid rgba(23, 32, 25, 0.12);
+  padding: 0.9rem 1rem;
+}
+
+.team-roster-card-header h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.team-roster-card.team-a .team-roster-card-header h3 {
+  color: var(--team-a);
+}
+
+.team-roster-card.team-b .team-roster-card-header h3 {
+  color: var(--team-b);
+}
+
+.team-roster-card-header span {
+  font-weight: 900;
+}
+
+.team-member-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+  padding: 0.85rem;
+}
+
+.team-member {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-width: 0;
+  border: 1px solid rgba(23, 32, 25, 0.12);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.76);
+  padding: 0.55rem 0.65rem;
+  font-weight: 800;
+}
+
+.team-member > span {
+  overflow-wrap: anywhere;
+}
+
+.guest-badge {
+  flex: none;
+  border-radius: 999px;
+  background: var(--accent-dark);
+  color: #fff;
+  padding: 0.16rem 0.4rem;
+  font-size: 0.68rem;
 }
 
 .schedule-round-tabs {
@@ -1154,6 +1243,11 @@ tbody tr:first-child td {
     display: grid;
     gap: 0.35rem;
     font-size: 0.84rem;
+  }
+
+  .team-roster,
+  .team-member-list {
+    grid-template-columns: 1fr;
   }
 
   .schedule-round-tabs {
