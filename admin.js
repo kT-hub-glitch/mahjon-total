@@ -404,10 +404,85 @@ function chooseCandidate(pool, table, pairCounts, guestCoverage, guestTable) {
   return ranked[0].player;
 }
 
-function buildScheduleCandidate(activePlayers, rounds, minScorers, maxScorers) {
+function createRequiredGuestAssignments(activePlayers, rounds, tableNames, fixedPlayers, maxScorers) {
+  const assignments = Array.from({ length: rounds }, () =>
+    Object.fromEntries(tableNames.map((tableName) => [tableName, []])),
+  );
+  const fixedByTable = Object.fromEntries(
+    tableNames.map((tableName) => [
+      tableName,
+      fixedPlayers.filter((player) => player.fixed_table === tableName),
+    ]),
+  );
+  const guests = activePlayers.filter(
+    (player) => player.is_guest && player.fixed_table && tableNames.includes(player.fixed_table),
+  );
+  if (!guests.length) return null;
+
+  const fixedGuestTables = new Map(guests.map((guest) => [guest.fixed_table, guest]));
+  const alreadyCovered = new Set(
+    fixedPlayers
+      .filter((player) => !player.is_guest && fixedGuestTables.has(player.fixed_table))
+      .map((player) => player.id),
+  );
+  const playersToAssign = shuffled(
+    activePlayers.filter((player) => !player.is_guest && !alreadyCovered.has(player.id)),
+  );
+  if (playersToAssign.some((player) => player.fixed_table)) return null;
+
+  const openSlots = [];
+  for (const guest of guests) {
+    const seatsPerRound = 4 - fixedByTable[guest.fixed_table].length;
+    if (seatsPerRound < 0) return null;
+    for (let roundIndex = 0; roundIndex < rounds; roundIndex += 1) {
+      for (let seat = 0; seat < seatsPerRound; seat += 1) {
+        openSlots.push({ roundIndex, tableName: guest.fixed_table, guest });
+      }
+    }
+  }
+  if (playersToAssign.length > openSlots.length) return null;
+
+  const preferenceCount = (player) => {
+    const guestId = preferredGuestId(player.guest_table_preference);
+    return guestId ? openSlots.filter((slot) => slot.guest.id === guestId).length : openSlots.length;
+  };
+  playersToAssign.sort((first, second) => preferenceCount(first) - preferenceCount(second));
+
+  for (const player of playersToAssign) {
+    const guestId = preferredGuestId(player.guest_table_preference);
+    const eligibleSlots = shuffled(openSlots).filter((slot) => {
+      if (guestId && slot.guest.id !== guestId) return false;
+      const table = [
+        ...fixedByTable[slot.tableName],
+        ...assignments[slot.roundIndex][slot.tableName],
+      ];
+      if (table.some((seated) => seated.id === player.id || isAvoidedPair(player, seated))) return false;
+      if (player.can_score && table.filter((seated) => seated.can_score).length >= maxScorers) return false;
+      return true;
+    });
+    if (!eligibleSlots.length) return null;
+
+    eligibleSlots.sort((first, second) => {
+      const firstCount = assignments[first.roundIndex][first.tableName].length;
+      const secondCount = assignments[second.roundIndex][second.tableName].length;
+      return firstCount - secondCount || Math.random() - 0.5;
+    });
+    const selected = eligibleSlots[0];
+    assignments[selected.roundIndex][selected.tableName].push(player);
+    openSlots.splice(openSlots.indexOf(selected), 1);
+  }
+
+  return assignments;
+}
+
+function buildScheduleCandidate(activePlayers, rounds, minScorers, maxScorers, requireGuestMeeting) {
   const tableCount = activePlayers.length / 4;
   const tableNames = TABLE_LETTERS.slice(0, tableCount);
   const fixedPlayers = activePlayers.filter((player) => player.fixed_table);
+  const requiredGuestAssignments = requireGuestMeeting
+    ? createRequiredGuestAssignments(activePlayers, rounds, tableNames, fixedPlayers, maxScorers)
+    : null;
+  if (requireGuestMeeting && !requiredGuestAssignments) return null;
   const pairCounts = new Map();
   const guestCoverage = new Map();
   const schedule = [];
@@ -420,9 +495,18 @@ function buildScheduleCandidate(activePlayers, rounds, minScorers, maxScorers) {
       tables[player.fixed_table].push(player);
     }
 
-    const remaining = shuffled(
-      activePlayers.filter((player) => !fixedPlayers.some((fixed) => fixed.id === player.id)),
-    );
+    if (requiredGuestAssignments) {
+      for (const tableName of tableNames) {
+        for (const player of requiredGuestAssignments[roundIndex][tableName]) {
+          const table = tables[tableName];
+          if (table.length >= 4 || table.some((seated) => isAvoidedPair(player, seated))) return null;
+          table.push(player);
+        }
+      }
+    }
+
+    const seatedIds = new Set(Object.values(tables).flat().map((player) => player.id));
+    const remaining = shuffled(activePlayers.filter((player) => !seatedIds.has(player.id)));
     if (teamSettings.enabled) {
       for (const teamCode of ["A", "B"]) {
         const tablesWithoutTeam = shuffled(
@@ -470,7 +554,10 @@ function buildScheduleCandidate(activePlayers, rounds, minScorers, maxScorers) {
     const distributionOrder = shuffled(tableNames);
     while (scorerSlots > 0) {
       const available = distributionOrder.filter(
-        (name) => targetScorers[name] < maxScorers && targetScorers[name] < 4,
+        (name) => {
+          const occupiedByNonScorers = tables[name].filter((player) => !player.can_score).length;
+          return targetScorers[name] < maxScorers && targetScorers[name] < 4 - occupiedByNonScorers;
+        },
       );
       if (!available.length) return null;
       const name = available[Math.floor(Math.random() * available.length)];
@@ -569,7 +656,13 @@ function generateSchedule() {
   setScheduleStatus("作成中");
   let best = null;
   for (let attempt = 0; attempt < 1200; attempt += 1) {
-    const candidate = buildScheduleCandidate(activePlayers, rounds, minScorers, maxScorers);
+    const candidate = buildScheduleCandidate(
+      activePlayers,
+      rounds,
+      minScorers,
+      maxScorers,
+      els.requireGuestMeeting.checked,
+    );
     if (candidate && (!best || candidate.score < best.score)) best = candidate;
     if (best && best.uncovered === 0 && best.maxPairCount <= 2) break;
   }
