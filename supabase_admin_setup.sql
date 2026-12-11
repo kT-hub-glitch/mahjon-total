@@ -31,53 +31,7 @@ begin
   end if;
 end $$;
 
-with roster(name, sort_order) as (
-  values
-    ('雛呑ちの', 1), ('猫又めいど', 2), ('こみなと', 3), ('あおいしもん', 4),
-    ('AXZ', 5), ('一期一会', 6), ('天然芝w', 7), ('鉄雑魚さん', 8),
-    ('山さん', 9), ('せれん', 10), ('きくりん', 11), ('ベリ', 12),
-    ('コータ', 13), ('なちぽ', 14), ('ひょ', 15), ('検察側の証人', 16),
-    ('ぐでかご@VPL', 17), ('サンピン', 18), ('ムック08', 19), ('草原', 20),
-    ('のりごはん', 21), ('ガル', 22), ('confetti', 23), ('シャオロン', 24),
-    ('ぴっぴ', 25), ('たんたん', 26), ('るいるい', 27), ('かのっち☆', 28),
-    ('しぐしぐ', 29), ('スピナシア', 30), ('茶慈 庵', 31), ('いたう', 32),
-    ('あわ', 33), ('初心者の無銘', 34), ('とり', 35), ('まっちゃん', 36),
-    ('うしんた', 37), ('すりぴ', 38), ('ハットリン', 39), ('よっぴー', 40)
-)
-update public.participants p
-set sort_order = roster.sort_order,
-    active = true
-from roster
-where p.name = roster.name;
-
--- 過去の交代前選手は成績データを残し、今回の参加者一覧からのみ外します。
-update public.participants
-set active = false
-where name in ('ちぃーちぃー', 'なぽ', '星屑マル', 'ドラどらごん');
-
-update public.participants
-set can_score = name in (
-  '雛呑ちの', 'あおいしもん', '一期一会', 'せれん', 'コータ', 'ひょ',
-  'ぐでかご@VPL', 'サンピン', 'ガル', 'シャオロン', 'ぴっぴ', 'るいるい',
-  'かのっち☆', 'いたう', 'うしんた'
-);
-
-update public.participants
-set is_guest = name in ('雛呑ちの', '猫又めいど'),
-    fixed_table = case
-      when name = '雛呑ちの' then 'E'
-      when name = '猫又めいど' then 'J'
-      else fixed_table
-    end,
-    guest_table_preference = case
-      when name = 'ムック08' then (
-        select id::text
-        from public.participants
-        where name = '猫又めいど'
-        limit 1
-      )
-      else guest_table_preference
-    end;
+-- 大会ごとの参加者は専用の roster SQL で登録します。
 
 create table if not exists public.schedule_assignments (
   round_number smallint not null check (round_number between 1 and 20),
@@ -95,11 +49,13 @@ create table if not exists public.tournament_settings (
   team_a_name text not null default 'チーム1',
   team_b_name text not null default 'チーム2',
   ranking_public boolean not null default true,
+  event_started_at timestamptz,
   updated_at timestamptz not null default now()
 );
 
 alter table public.tournament_settings
-  add column if not exists ranking_public boolean not null default true;
+  add column if not exists ranking_public boolean not null default true,
+  add column if not exists event_started_at timestamptz;
 
 insert into public.tournament_settings (id)
 values (1)

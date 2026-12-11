@@ -4,45 +4,49 @@ const ADMIN_EMAIL = "admin@mahjong.local";
 const REQUIRED_TOTAL_SCORE = 100000;
 const FIXED_PLAYER_NAMES = [
   "雛呑ちの",
-  "猫又めいど",
-  "こみなと",
-  "あおいしもん",
-  "AXZ",
-  "一期一会",
-  "天然芝w",
-  "鉄雑魚さん",
-  "山さん",
-  "せれん",
-  "きくりん",
-  "ベリ",
-  "コータ",
-  "なちぽ",
+  "日菜むい",
   "ひょ",
-  "検察側の証人",
-  "ぐでかご@VPL",
-  "サンピン",
-  "ムック08",
-  "草原",
+  "湊羽冷",
+  "小湊/Kominato",
+  "あおいしもん",
   "のりごはん",
+  "skydoll_fox",
+  "氷乃ハコ@VPL",
+  "りべすと",
+  "悠たろー",
+  "さやの",
+  "藤本GJ",
+  "想幻",
+  "一期一会@新人vtuber",
   "ガル",
-  "confetti",
-  "シャオロン",
-  "ぴっぴ",
-  "たんたん",
-  "るいるい",
-  "かのっち☆",
-  "しぐしぐ",
-  "スピナシア",
-  "茶慈 庵",
-  "いたう",
-  "あわ",
-  "初心者の無銘",
-  "とり",
-  "まっちゃん",
-  "うしんた",
-  "すりぴ",
-  "ハットリン",
-  "よっぴー",
+  "咲夜@TAKAHIRO _VT",
+  "天然芝w",
+  "ちぃーちぃー",
+  "紫乃",
+  "もちこ",
+  "泡沫つなぐ",
+  "タカ",
+  "すどー",
+  "ぴぴ",
+  "なぽ",
+  "石津浜",
+  "さめ",
+  "黒猫",
+  "あはれ",
+  "茶慈 庵 @ぶれーめん",
+  "るー",
+  "爆運ひよこちゃん",
+  "Funya(Shalon)",
+  "もょもと",
+  "そうまっち",
+  "阪奈急行",
+  "たいしょ～",
+  "ミホノブルゾン",
+  "Dappichan",
+  "らたきち",
+  "シレン",
+  "takeru",
+  "にゆい",
 ];
 const FIXED_SETTINGS = {
   tournamentName: "麻雀大会",
@@ -55,15 +59,8 @@ const DEFAULT_TEAM_SETTINGS = {
   teamAName: "チーム1",
   teamBName: "チーム2",
   rankingPublic: true,
+  eventStartedAt: null,
 };
-const PLAYER_NAME_MIGRATIONS = [
-  { from: "ちぃーちぃー", to: "なちぽ" },
-  { from: "星屑マル", to: "サンピン" },
-  { from: "なぽ", to: "サンピン" },
-  { from: "ハットリン", to: "まっちゃん" },
-  { from: "ドラどらごん", to: "ハットリン" },
-];
-
 const defaultState = {
   settings: FIXED_SETTINGS,
   teamSettings: DEFAULT_TEAM_SETTINGS,
@@ -160,8 +157,17 @@ async function loadRemoteState({ keepForm = false } = {}) {
   playerNamesById = new Map((participants || []).map((player) => [player.id, player.name]));
   isAdminSession = authData?.session?.user?.email === ADMIN_EMAIL;
   remoteSettingsLoaded = true;
-  if (!scheduleError && assignments?.length) {
+  const activeParticipantIds = new Set(
+    (participants || []).filter((player) => player.active !== false).map((player) => player.id),
+  );
+  if (
+    !scheduleError &&
+    assignments?.length &&
+    assignments.every((assignment) => activeParticipantIds.has(assignment.participant_id))
+  ) {
     eventSchedule = assignmentsToSchedule(assignments);
+  } else {
+    eventSchedule = [];
   }
   const rosterHasActiveFlag = (participants || []).some((player) => typeof player.active === "boolean");
   state = {
@@ -172,6 +178,7 @@ async function loadRemoteState({ keepForm = false } = {}) {
           teamAName: teamSettings.team_a_name || "チーム1",
           teamBName: teamSettings.team_b_name || "チーム2",
           rankingPublic: teamSettings.ranking_public !== false,
+          eventStartedAt: teamSettings.event_started_at || null,
         }
       : structuredClone(DEFAULT_TEAM_SETTINGS),
     players: (participants || [])
@@ -190,17 +197,23 @@ async function loadRemoteState({ keepForm = false } = {}) {
         return aIndex - bIndex || a.name.localeCompare(b.name, "ja");
       }),
     matches: sortMatches(
-      (matches || []).map((match) => ({
-        id: match.id,
-        tableName: match.table_name || "A",
-        roundNumber: Number(match.round_number || 1),
-        memo: "",
-        createdAt: match.created_at,
-        seats: (match.scores || []).map((score) => ({
-          playerId: score.participant_id,
-          score: Number(score.score),
+      (matches || [])
+        .filter(
+          (match) =>
+            !teamSettings?.event_started_at ||
+            new Date(match.created_at).getTime() >= new Date(teamSettings.event_started_at).getTime(),
+        )
+        .map((match) => ({
+          id: match.id,
+          tableName: match.table_name || "A",
+          roundNumber: Number(match.round_number || 1),
+          memo: "",
+          createdAt: match.created_at,
+          seats: (match.scores || []).map((score) => ({
+            playerId: score.participant_id,
+            score: Number(score.score),
+          })),
         })),
-      })),
     ),
   };
 
@@ -222,7 +235,10 @@ function assignmentsToSchedule(assignments) {
 
 function scheduleTableNames() {
   const names = new Set(eventSchedule.flatMap((round) => Object.keys(round || {})));
-  return names.size ? [...names].sort((a, b) => a.localeCompare(b, "en")) : "ABCDEFGHIJ".split("");
+  const tableCount = Math.max(1, Math.ceil(state.players.length / 4));
+  return names.size
+    ? [...names].sort((a, b) => a.localeCompare(b, "en"))
+    : "ABCDEFGHIJKLMNOPQRSTUVWXYZ".slice(0, tableCount).split("");
 }
 
 function playerNameById(id) {
@@ -414,7 +430,7 @@ function renderSchedule() {
       member.textContent = name;
       const code = teamCodeByName(name);
       if (code) member.classList.add(teamClass(code));
-      if (!state.teamSettings.enabled && (name === "雛呑ちの" || name === "猫又めいど")) {
+      if (!state.teamSettings.enabled && (name === "雛呑ちの" || name === "日菜むい")) {
         member.classList.add("guest-name");
       }
       if (name === selectedSchedulePlayer) member.classList.add("selected-player");
