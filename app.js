@@ -511,6 +511,11 @@ function updateSeatOptions() {
   });
 }
 
+function matchRoundCount() {
+  if (eventSchedule.length) return eventSchedule.length;
+  return Math.max(1, ...state.matches.map((match) => Number(match.roundNumber || 1)));
+}
+
 function renderMatchMetaOptions() {
   els.tableName.innerHTML = "";
   scheduleTableNames().forEach((table) => {
@@ -521,7 +526,7 @@ function renderMatchMetaOptions() {
   });
 
   els.roundNumber.innerHTML = "";
-  const roundCount = Math.max(eventSchedule.length, 8);
+  const roundCount = matchRoundCount();
   for (let round = 1; round <= roundCount; round += 1) {
     const option = document.createElement("option");
     option.value = String(round);
@@ -565,7 +570,7 @@ function handleMatchMetaChange() {
 
 function findFirstOpenCombo(usedCombos) {
   const tables = scheduleTableNames();
-  const roundCount = Math.max(eventSchedule.length, 8);
+  const roundCount = matchRoundCount();
   for (let round = 1; round <= roundCount; round += 1) {
     for (const tableName of tables) {
       if (!usedCombos.has(`${tableName}-${round}`)) {
